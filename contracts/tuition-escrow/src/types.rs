@@ -91,4 +91,10 @@ pub enum DataKey {
     Grant(u64),
     /// Term record by (grant id, term index).
     Term(u64, u32),
+    /// True when the token address is on the admin-managed allowlist.
+    AllowedToken(Address),
+    /// Grant ids created by a sponsor, in creation order.
+    SponsorGrants(Address),
+    /// Grant ids naming an institution, in creation order.
+    InstitutionGrants(Address),
 }
