@@ -13,7 +13,7 @@
 //! only prevents new grants from naming the institution.
 
 mod errors;
-mod events;
+pub mod events;
 mod types;
 
 #[cfg(test)]
