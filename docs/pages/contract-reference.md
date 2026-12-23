@@ -1,5 +1,9 @@
 # Smart contract reference
 
+> This page is a hand-written overview. The generated reference, built from the
+> contract spec embedded in each WASM artifact, is in
+> [Generated API reference](api-reference.md).
+
 Both contracts are deployed on Stellar testnet. Errors are `contracterror`
 enums; values below are the on-chain codes.
 
@@ -14,7 +18,8 @@ Sets the registry admin. Callable once. **Auth:** none (deployment-time).
 
 ### `register(caller: Address, payout: Address, name: String, country: String) -> Result<(), Error>`
 Self-register as an institution, starting `Pending`. `name` is 1–128 bytes;
-`country` is exactly 2 bytes (ISO alpha-2). **Auth:** `caller`. Emits
+`country` is exactly 2 bytes (ISO alpha-2). Contact metadata starts empty and
+can be set with `update_contact`. **Auth:** `caller`. Emits
 `institution_registered`.
 
 ### `verify(institution: Address) -> Result<(), Error>`
@@ -28,7 +33,16 @@ Emits `institution_suspended`.
 
 ### `update_payout(institution: Address, new_payout: Address) -> Result<(), Error>`
 Rotate the address that receives tuition. **Auth:** the institution's own
-admin address. Emits `payout_updated`.
+admin address. Emits `payout_updated` (topic `institution`, data fields
+`old_payout` and `new_payout`) when the payout address changes; passing the
+current payout address is a no-op and emits no event.
+
+### `update_contact(institution: Address, contact_hash: Option<String>, contact_channel: Option<String>) -> Result<(), Error>`
+Set or clear optional dispute contact metadata. `contact_hash` carries an
+encrypted email hash and `contact_channel` a communication identifier; each is
+1–128 bytes when present, and `None` clears it. Stores values as supplied, so
+callers must hash or encrypt before submitting. **Auth:** the institution's own
+admin address. Emits `institution_contact_updated`.
 
 ### `propose_admin(new_admin: Address) -> Result<(), Error>`
 Invite `new_admin` to take over registry administration. The role does not
@@ -47,7 +61,8 @@ Withdraw an outstanding handover. Traps with `NoPendingAdmin` when there is
 none. **Auth:** current admin. Emits `admin_proposal_cancelled`.
 
 ### `get_institution(institution: Address) -> Result<Institution, Error>`
-Read. Returns `{admin, payout, name, country, status, registered_at}`.
+Read. Returns `{admin, payout, name, country, status, registered_at,
+contact_hash, contact_channel}`.
 
 ### `payout_of(institution: Address) -> Result<Address, Error>`
 Read, but only for `Verified` institutions — traps with `InvalidStatus`
@@ -97,7 +112,7 @@ Removes a token from the allowlist. Existing grants keep working; new grants
 using the token are rejected. Idempotent; emits `token_removed` only when the
 token was present. **Auth:** escrow admin.
 
-### `attest_term(grant_id: u64, term_index: u32) -> Result<(), Error>`
+### `attest_term(grant_id: u64, term_index: u32, evidence_hash: Option<String>) -> Result<(), Error>`
 The institution attests a completed term. Only the grant's *next* term is
 accepted. A suspended or unverified institution is rejected with
 `InstitutionNotVerified` before any state changes. Moves no funds; starts the
@@ -130,10 +145,20 @@ path) and `dispute_resolved`.
 ### `cancel_grant(grant_id: u64) -> Result<(), Error>`
 Refunds every unsettled term (`term_amount × (terms_total − next_term)`) and
 closes the grant. Refused while a term is attested or disputed. **Auth:** the
-grant's sponsor. Emits `grant_cancelled`.
+grant's sponsor. Emits `grant_cancelled` and `grant_lifecycle_complete`.
+
+### `prune(grant_ids: Vec<u64>) -> Result<u32, Error>`
+Permissionlessly removes the persistent grant records for completed or
+cancelled grants, returning the number removed. Active grants and unknown ids
+are skipped. Accepts at most 20 ids per call; larger batches return
+`BatchTooLarge`. Per-term records expire through their existing storage TTL.
+Pruned grant and term views are no longer available, so indexers should retain
+the emitted event history. Pruning also removes the grant id from its
+beneficiary's grant index. Emits `grant_pruned` once per removed grant.
 
 ### Reads
-- `get_grant(grant_id) -> Result<Grant, Error>`
+- `get_grant(grant_id) -> Result<Grant, Error>` — includes cumulative
+  `total_released`, `total_refunded`, and `total_disputed` amounts
 - `get_term(grant_id, term_index) -> Result<Term, Error>` — unattested terms
   read as `Pending`
 - `get_terms(grant_id) -> Result<Vec<Term>, Error>` — full term timeline

@@ -38,7 +38,7 @@ pub enum EscrowError {
     SettlementInFlight = 16,
     /// The configured dispute window was zero.
     InvalidDisputeWindow = 17,
-    /// More grants were passed to `sweep` than one transaction can settle.
+    /// A batch operation received more grant ids than it supports.
     BatchTooLarge = 18,
     /// The token is not on the admin-managed allowlist.
     TokenNotAllowed = 19,
